@@ -1,0 +1,28 @@
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Python environments and generated files
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Generated document indexes and extracted content
+docuprep-ai/backend/data/
+
+# Test, build, and log output
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db

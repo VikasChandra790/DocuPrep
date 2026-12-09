@@ -3,7 +3,10 @@ import uuid
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 
+from app.models.schemas import ChatRequest, QuizRequest, QuizResponse
+from app.services.llm_service import generate_quiz_questions, stream_rag_answer
 from app.services.pdf_parser import extract_pages_from_pdf
 from app.services.vector_store import build_and_save_index, search_index
 
@@ -61,5 +64,28 @@ async def search_document(
     try:
         matches = search_index(doc_id, q, top_k=top_k)
         return {"doc_id": doc_id, "query": q, "matches": matches}
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Document index not found.")
+
+
+@app.post("/chat")
+async def chat_with_document(req: ChatRequest):
+    try:
+        return StreamingResponse(
+            stream_rag_answer(req.doc_id, req.question, top_k=req.top_k),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
+        )
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Document index not found.")
+
+
+@app.post("/generate-quiz", response_model=QuizResponse)
+async def create_quiz(req: QuizRequest):
+    try:
+        questions = await generate_quiz_questions(
+            req.doc_id, topic=req.topic, num_questions=req.num_questions
+        )
+        return QuizResponse(doc_id=req.doc_id, questions=questions)
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Document index not found.")
