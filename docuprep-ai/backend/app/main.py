@@ -5,10 +5,21 @@ from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
-from app.models.schemas import ChatRequest, QuizRequest, QuizResponse
+from app.models.schemas import (
+    ChatRequest,
+    QuizAttemptRequest,
+    QuizRequest,
+    QuizResponse,
+)
 from app.services.llm_service import generate_quiz_questions, stream_rag_answer
 from app.services.pdf_parser import extract_pages_from_pdf
 from app.services.vector_store import build_and_save_index, search_index
+from app.services.db import (
+    get_document_history,
+    list_documents,
+    save_document_meta,
+    save_quiz_attempt,
+)
 
 load_dotenv()
 
@@ -46,13 +57,9 @@ async def upload_pdf(file: UploadFile = File(...)):
 
     doc_id = uuid.uuid4().hex[:12]
     total_chunks = build_and_save_index(doc_id, pages)
+    doc_meta = await save_document_meta(doc_id, file.filename, len(pages), total_chunks)
 
-    return {
-        "doc_id": doc_id,
-        "filename": file.filename,
-        "total_pages": len(pages),
-        "total_chunks": total_chunks,
-    }
+    return doc_meta
 
 
 @app.get("/search")
@@ -89,3 +96,17 @@ async def create_quiz(req: QuizRequest):
         return QuizResponse(doc_id=req.doc_id, questions=questions)
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Document index not found.")
+
+@app.get("/documents")
+async def get_documents():
+    return {"documents": await list_documents()}
+
+
+@app.get("/documents/{doc_id}/history")
+async def get_history(doc_id: str):
+    return await get_document_history(doc_id)
+
+
+@app.post("/quiz-attempts")
+async def record_quiz_attempt(req: QuizAttemptRequest):
+    return await save_quiz_attempt(req.doc_id, req.topic, req.score, req.total)

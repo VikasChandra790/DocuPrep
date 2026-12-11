@@ -2,6 +2,7 @@ import json
 import os
 from typing import AsyncGenerator
 from groq import AsyncGroq
+from app.services.db import save_chat_message
 
 from app.models.schemas import QuizQuestion
 from app.services.vector_store import DATA_DIR, search_index
@@ -58,14 +59,22 @@ async def stream_rag_answer(
         stream=True,
     )
 
+    full_answer = []
     # 2. Stream tokens as they arrive
     async for chunk in stream:
         delta = chunk.choices[0].delta.content
         if delta:
+            full_answer.append(delta)
             yield f"data: {json.dumps({'type': 'token', 'content': delta})}\n\n"
 
-    # 3. Signal completion
+    # 3. Signal completion and persist to MongoDB
     yield f"data: {json.dumps({'type': 'done'})}\n\n"
+    await save_chat_message(
+        doc_id=doc_id,
+        question=question,
+        answer="".join(full_answer),
+        sources=sources_payload,
+    )
 
 
 async def generate_quiz_questions(

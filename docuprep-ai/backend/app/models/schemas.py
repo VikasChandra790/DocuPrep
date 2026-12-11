@@ -25,3 +25,9 @@ class QuizQuestion(BaseModel):
 class QuizResponse(BaseModel):
     doc_id: str
     questions: list[QuizQuestion]
+
+class QuizAttemptRequest(BaseModel):
+    doc_id: str
+    topic: Optional[str] = None
+    score: int = Field(..., ge=0)
+    total: int = Field(..., ge=1)
